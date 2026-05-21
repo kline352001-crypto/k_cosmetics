@@ -1,0 +1,303 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. 공통 및 권한 관련 Enum
+// ==========================================
+
+/// 사용자 역할 구분 (일반 소비자 vs 비즈니스 사업자 vs 관리자)
+enum UserRole {
+  RETAIL      // 일반 소비자
+  BUSINESS    // 비즈니스 사업자
+  ADMIN       // 관리자
+}
+
+/// 비즈니스 회원 가입 승인 상태 (B2B 필수 로직)
+enum BusinessStatus {
+  PENDING     // 승인 대기
+  APPROVED    // 승인 완료 (도매가 노출 가능)
+  REJECTED    // 반려됨
+}
+
+/// 주문 및 배송 상태 흐름
+enum OrderStatus {
+  PENDING     // 결제 대기
+  PROCESSING  // 상품 준비 중
+  SHIPPED     // 배송 중 (현지 배송업체 연동)
+  DELIVERED   // 배송 완료
+  CANCELLED   // 취소됨
+  REFUNDED    // 환불됨
+}
+
+/// 견적 의뢰 상태 (B2B 대량 구매용)
+enum QuoteStatus {
+  PENDING     // 확인 대기
+  REVIEWING   // 검토 중
+  RESPONDED   // 답변 완료
+  REJECTED    // 거절됨
+}
+
+enum MemberGender {
+  MALE
+  FEMALE
+}
+
+enum BirthCalendarType {
+  GREGORIAN
+  LUNAR
+}
+
+// ==========================================
+// 2. 회원(User) 테이블
+// ==========================================
+
+model User {
+  id                 String          @id @default(uuid()) @db.Uuid
+  email              String          @unique
+  password           String?         // sha256 salt$hash (WhatsApp/로그인 연동 전 내부용)
+  name               String
+  role               UserRole        @default(RETAIL)
+
+  /// Beautynet-style retail signup (loginId = 사이트 ID)
+  loginId            String?         @unique @map("login_id")
+  englishName        String?         @map("english_name")
+  phonetics          String?
+  country            String?
+  addressLine1       String?         @map("address_line1")
+  addressLine2       String?         @map("address_line2")
+  city               String?
+  stateProvince      String?         @map("state_province")
+  zipPostal          String?         @map("zip_postal")
+  noZipPostal        Boolean         @default(false) @map("no_zip_postal")
+  telephoneCode      String?         @map("telephone_code")
+  telephone          String?
+  mobileCode         String?         @map("mobile_code")
+  mobilePhone        String?         @map("mobile_phone")
+  /// 배송·주문 알림용 (WhatsApp Business API 연동 예정)
+  whatsapp           String?
+  whatsappNotify     Boolean         @default(true) @map("whatsapp_notify")
+  nickname           String?
+  gender             MemberGender?
+  dateOfBirth        DateTime?       @map("date_of_birth") @db.Date
+  birthCalendar      BirthCalendarType? @map("birth_calendar")
+  anniversary        DateTime?       @db.Date
+  referrer           String?
+  /// 사업자 가입: 회사명
+  companyName        String?         @map("company_name")
+  /// 사업자 등록번호 (방글라데시 BIN 등)
+  businessRegistrationNumber String? @map("business_registration_number")
+  agreedToTerms      Boolean         @default(false) @map("agreed_to_terms")
+  agreedToTermsAt    DateTime?       @map("agreed_to_terms_at")
+  agreedToPrivacyPolicy Boolean      @default(false) @map("agreed_privacy_policy")
+  agreedToThirdParty Boolean         @default(false) @map("agreed_third_party")
+  agreedToShoppingInfo Boolean       @default(false) @map("agreed_shopping_info")
+
+  // --- B2B 사업자 전용 확장 필드 ---
+  uid                String?         @unique // 사업자 고유 식별자 (예: KCOS-10001)
+  businessStatus     BusinessStatus? // 사업자 승인 상태 (PENDING, APPROVED, REJECTED)
+  businessLicenseUrl String?         @map("business_license_url") // 사업자 등록증 이미지 경로
+
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  // 관계 설정 (1:N)
+  orders             Order[]
+  reviews            Review[]
+  cartItems          CartItem[]
+  wishlists          Wishlist[]
+  quoteRequests      QuoteRequest[]  // 견적 의뢰 내역
+
+  @@map("users")
+}
+
+// ==========================================
+// 3. 상품 및 카테고리 관련 테이블
+// ==========================================
+
+model Brand {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @unique // COSRX, Beauty of Joseon, Anua 등
+  createdAt DateTime  @default(now()) @map("created_at")
+  products  Product[]
+
+  @@map("brands")
+}
+
+model Category {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @unique // BASIC, MASK, SUNCARE, CLEANSER 등
+  /// 네비·Studio 표시 순서 (작을수록 앞). Prisma Studio에서 직접 수정 가능
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at")
+  products  Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id             String   @id @default(uuid()) @db.Uuid
+  /// 무역 실무 Barcode(EAN) — 시스템 내부 productId 로 매핑 (Product Line 미사용)
+  barcode        String?  @unique @map("barcode_ean")
+  productName    String   @map("product_name")
+  brandId        String   @db.Uuid @map("brand_id")
+  categoryId     String   @db.Uuid @map("category_id")
+  capacity       String?  // e.g. 100ml, 50ml
+  /// Product net weight in grams (shipping / logistics)
+  weightGrams    Int?     @map("weight_grams")
+
+  price          Decimal  @db.Decimal(10, 2)
+  discountPrice  Decimal? @db.Decimal(10, 2) @map("discount_price")
+  wholesalePrice Decimal? @db.Decimal(10, 2) @map("wholesale_price")
+
+  images         String[]
+  description    String?  @db.Text
+  rating         Decimal? @default(0.0) @db.Decimal(2, 1)
+  stock          Int      @default(0)
+  /// 소비자 화면 NEW PRODUCTS 탭 노출 (실제 카테고리는 categoryId 유지)
+  isNewProduct   Boolean  @default(false) @map("is_new_product")
+
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  Brand          Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  Category       Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orderItems     OrderItem[]
+  reviews        Review[]
+  cartItems      CartItem[]
+  wishlists      Wishlist[]
+  quoteRequests  QuoteRequest[]
+
+  @@map("products")
+}
+
+// ==========================================
+// 4. 주문 및 결제 관련 테이블 (현지 이관 고려)
+// ==========================================
+
+model Order {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @db.Uuid @map("user_id")
+  status        OrderStatus @default(PENDING)
+  totalAmount   Decimal     @db.Decimal(10, 2) @map("total_amount")
+
+  // 결제 정보 (bKash, Nagad, Stripe, COD)
+  paymentMethod String      @map("payment_method")
+  invoiceNumber String?     @unique @map("invoice_number") // 현지 배송용 송장 번호
+
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  // 관계 설정
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderItems    OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid @map("order_id")
+  productId String   @db.Uuid @map("product_id")
+  quantity  Int
+  price     Decimal  @db.Decimal(10, 2) // 주문 시점의 실거래 가격 (소비자가 혹은 도매가)
+
+  // 관계 설정
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("order_items")
+}
+
+// ==========================================
+// 5. 커머스 부가 기능 (장바구니, 위시리스트, 리뷰)
+// ==========================================
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid @map("user_id")
+  productId String   @db.Uuid @map("product_id")
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId]) // 장바구니 중복 상품 방지 제약조건
+  @@map("shopping_carts")
+}
+
+model Wishlist {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid @map("user_id")
+  productId String   @db.Uuid @map("product_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId]) // 위시리스트 중복 방지
+  @@map("wishlists")
+}
+
+model Review {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid @map("user_id")
+  productId String   @db.Uuid @map("product_id")
+  rating    Int      // 별점 (1-5)
+  comment   String   @db.Text
+  images    String[] // 리뷰 내 첨부 이미지 배열
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+// ==========================================
+// 6. B2B 비즈니스 전용 테이블
+// ==========================================
+
+model QuoteRequest {
+  id                String      @id @default(uuid()) @db.Uuid
+  userId            String      @db.Uuid @map("user_id")
+  productId         String?     @db.Uuid @map("product_id")
+  /// Barcode(EAN) — 무역 productId (Product Line 제외)
+  tradeProductId    String?     @map("trade_product_id")
+  productName       String?     @map("product_name")
+  brandName         String?     @map("brand_name")
+  capacity          String?
+  requestedQuantity Int?        @map("requested_quantity")
+  buyerWhatsApp     String?     @map("buyer_whatsapp")
+  title             String
+  content           String      @db.Text
+  requirements      String?     @db.Text
+  status            QuoteStatus @default(PENDING)
+
+  approvedPrice     Decimal?    @db.Decimal(12, 2) @map("approved_price")
+  tradeTerms        String?     @map("trade_terms") @db.Text
+  feeTerms          String?     @map("fee_terms") @db.Text
+  adminMemo         String?     @map("admin_memo") @db.Text
+  invoiceNumber     String?     @unique @map("invoice_number")
+  pdfUrl            String?     @map("pdf_url")
+  validUntil        DateTime?   @map("valid_until")
+  approvedAt        DateTime?   @map("approved_at")
+
+  /// 수동 배송 추적 (내부 DB 영구 저장)
+  shippingStatus    OrderStatus @default(PROCESSING) @map("shipping_status")
+  logisticsNote     String?     @map("logistics_note") @db.Text
+
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product           Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@map("quote_requests")
+}
