@@ -1,4 +1,7 @@
-import { NEW_PRODUCTS_NAV_KEY } from "@/lib/catalog-constants";
+import {
+  BEST_SELLING_NAV_KEY,
+  NEW_PRODUCTS_NAV_KEY,
+} from "@/lib/catalog-constants";
 
 export const CATEGORY_BANNER_IMAGE = "/images/catalog-category-hero.jpg";
 
@@ -39,6 +42,12 @@ const SUBTITLES: Record<string, string> = {
 
 export function getCategoryBannerImage(categoryKey: string): string {
   if (categoryKey === NEW_PRODUCTS_NAV_KEY) return CATEGORY_BANNER_IMAGE;
+  if (categoryKey === BEST_SELLING_NAV_KEY) {
+    return (
+      CATEGORY_BANNER_IMAGES.find(({ prefix }) => prefix === "BEST")?.src ??
+      CATEGORY_BANNER_IMAGE
+    );
+  }
 
   const upper = categoryKey.toUpperCase();
   const match = CATEGORY_BANNER_IMAGES.find(({ prefix }) => upper.startsWith(prefix));
@@ -52,6 +61,15 @@ export function getCategoryBannerMeta(categoryKey: string): CategoryBannerMeta {
       subtitle: "Fresh arrivals and latest launches from our Seoul sourcing network.",
       showNewBadge: true,
       imageSrc: CATEGORY_BANNER_IMAGE,
+    };
+  }
+
+  if (categoryKey === BEST_SELLING_NAV_KEY) {
+    return {
+      displayTitle: "BEST SELLING IN KOREA",
+      subtitle: SUBTITLES.BEST,
+      showNewBadge: false,
+      imageSrc: getCategoryBannerImage(categoryKey),
     };
   }
 

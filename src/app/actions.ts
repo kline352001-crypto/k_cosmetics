@@ -25,16 +25,25 @@ import {
   sanitizeBdLocalPhone,
 } from '@/lib/bangladesh-member-config';
 import { SIGNUP_ERRORS } from '@/lib/member-form-messages';
+import { validateLegalConsents } from '@/lib/legal-consent';
 import {
+  isBestSellingCategoryName,
   isNewProductsCategoryName,
   NEW_PRODUCTS_CATEGORY_NAME,
   normalizeCategoryName,
 } from '@/lib/catalog-constants';
+import { dedupeCategoriesForCatalog } from '@/lib/category-canonical';
+import { parseImageUrlList } from '@/lib/product-detail-content';
 
-function excludeVirtualNewProductsCategory<T extends { name: string }>(
+function excludeVirtualCatalogCategories<T extends { name: string }>(
   rows: T[]
 ): T[] {
-  return rows.filter((r) => r.name !== NEW_PRODUCTS_CATEGORY_NAME);
+  return dedupeCategoriesForCatalog(
+    rows.filter(
+      (r) =>
+        r.name !== NEW_PRODUCTS_CATEGORY_NAME && !isBestSellingCategoryName(r.name)
+    )
+  );
 }
 
 function serializeQuote(q: {
@@ -98,7 +107,7 @@ export async function getCategories() {
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
     const list = Array.isArray(rows) ? rows : [];
-    return excludeVirtualNewProductsCategory(list);
+    return excludeVirtualCatalogCategories(list);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('sortOrder')) {
@@ -108,7 +117,7 @@ export async function getCategories() {
         console.warn(
           '⚠️ Prisma Client가 sortOrder를 아직 반영하지 않습니다. Studio 종료 후 `npx prisma generate` 실행해 주세요.'
         );
-        return excludeVirtualNewProductsCategory(list);
+        return excludeVirtualCatalogCategories(list);
       } catch (fallbackError) {
         console.error('❌ 카테고리 로딩 실패 (fallback):', fallbackError);
         return [];
@@ -134,6 +143,13 @@ export async function createCategory(data: {
           success: false,
           error:
             '「NEW PRODUCTS」는 카테고리가 아닙니다. 상품 등록 폼에서 「NEW PRODUCTS 노출」 체크를 사용해 주세요.',
+        };
+      }
+      if (isBestSellingCategoryName(data.name)) {
+        return {
+          success: false,
+          error:
+            '「BEST SELLING」은 카테고리가 아닙니다. 상품 등록 폼에서 BEST SELLING 체크를 사용해 주세요.',
         };
       }
       return { success: false, error: '카테고리명을 입력해 주세요.' };
@@ -180,6 +196,13 @@ export async function updateCategory(data: {
           success: false,
           error:
             '「NEW PRODUCTS」는 카테고리가 아닙니다. 상품 등록 폼에서 「NEW PRODUCTS 노출」 체크를 사용해 주세요.',
+        };
+      }
+      if (isBestSellingCategoryName(data.name)) {
+        return {
+          success: false,
+          error:
+            '「BEST SELLING」은 카테고리가 아닙니다. 상품 등록 폼에서 BEST SELLING 체크를 사용해 주세요.',
         };
       }
       return { success: false, error: '카테고리명을 입력해 주세요.' };
@@ -277,17 +300,25 @@ export async function getAllProducts() {
     });
 
     return Array.isArray(rawProducts)
-      ? rawProducts.map((p) => ({
-      ...p,
-      price: p.price ? Number(p.price) : 0,
-      discountPrice: p.discountPrice ? Number(p.discountPrice) : null,
-      wholesalePrice: p.wholesalePrice ? Number(p.wholesalePrice) : null,
-      rating: p.rating ? Number(p.rating) : 0,
-        }))
+      ? rawProducts.map((p) => serializeProductForClient(p))
       : [];
   } catch (error) {
     console.error('❌ 모든 상품 로딩 실패:', error);
     return [];
+  }
+}
+
+export async function getProductById(id: string) {
+  try {
+    const p = await prisma.product.findUnique({
+      where: { id },
+      include: { Brand: true, Category: true },
+    });
+    if (!p) return null;
+    return serializeProductForClient(p);
+  } catch (error) {
+    console.error('❌ 상품 상세 로딩 실패:', error);
+    return null;
   }
 }
 
@@ -480,21 +511,32 @@ export async function getAdminProducts(): Promise<AdminProductRecord[]> {
       include: { Brand: true, Category: true },
       orderBy: { updatedAt: 'desc' },
     });
-    return rows.map((p) => ({
-      id: p.id,
-      productName: p.productName,
-      price: Number(p.price),
-      stock: p.stock,
-      barcode: p.barcode,
-      capacity: p.capacity,
-      weightGrams: p.weightGrams,
-      description: p.description,
-      brandId: p.brandId,
-      categoryId: p.categoryId,
-      brandName: p.Brand.name,
-      categoryName: p.Category.name,
-      isNewProduct: p.isNewProduct,
-    }));
+    return rows.map((p) => {
+      const serialized = serializeProductForClient(p);
+      return {
+        id: serialized.id,
+        productName: serialized.productName,
+        price: serialized.price,
+        stock: serialized.stock,
+        barcode: serialized.barcode,
+        capacity: serialized.capacity,
+        weightGrams: serialized.weightGrams,
+        description: serialized.description,
+        brandId: serialized.brandId,
+        categoryId: serialized.categoryId,
+        brandName: p.Brand.name,
+        categoryName: p.Category.name,
+        isNewProduct: serialized.isNewProduct,
+        isBestSellingInKorea: serialized.isBestSellingInKorea,
+        msrpKrwToBdt: serialized.msrpKrwToBdt,
+        currentPriceBdt: serialized.currentPriceBdt,
+        discountRate: serialized.discountRate,
+        intlShippingFee: serialized.intlShippingFee,
+        customsDuty: serialized.customsDuty,
+        localDeliveryFee: serialized.localDeliveryFee,
+        images: serialized.images ?? [],
+      };
+    });
   } catch (error) {
     console.error('❌ 관리자 상품 로딩 실패:', error);
     return [];
@@ -512,6 +554,101 @@ function parseWeightGrams(value: number | undefined | null): number | null {
   return grams;
 }
 
+function toDecimalNumber(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function serializeProductForClient(p: {
+  id: string;
+  productName: string;
+  brandId: string;
+  categoryId: string;
+  price: unknown;
+  discountPrice?: unknown;
+  wholesalePrice?: unknown;
+  msrpKrwToBdt?: unknown;
+  currentPriceBdt?: unknown;
+  discountRate?: unknown;
+  intlShippingFee?: unknown;
+  customsDuty?: unknown;
+  localDeliveryFee?: unknown;
+  barcode: string | null;
+  capacity: string | null;
+  weightGrams: number | null;
+  description: string | null;
+  rating?: unknown;
+  stock: number;
+  isNewProduct: boolean;
+  isBestSellingInKorea?: boolean;
+  images: string[];
+  createdAt?: Date;
+  updatedAt?: Date;
+  Brand?: { name: string };
+  Category?: { name: string };
+}) {
+  return {
+    ...p,
+    price: toDecimalNumber(p.price) ?? 0,
+    discountPrice: toDecimalNumber(p.discountPrice),
+    wholesalePrice: toDecimalNumber(p.wholesalePrice),
+    rating: toDecimalNumber(p.rating) ?? 0,
+    msrpKrwToBdt: toDecimalNumber(p.msrpKrwToBdt),
+    currentPriceBdt: toDecimalNumber(p.currentPriceBdt),
+    discountRate: toDecimalNumber(p.discountRate),
+    intlShippingFee: toDecimalNumber(p.intlShippingFee),
+    customsDuty: toDecimalNumber(p.customsDuty),
+    localDeliveryFee: toDecimalNumber(p.localDeliveryFee),
+  };
+}
+
+type BdtPricingInput = {
+  msrpKrwToBdt: number;
+  currentPriceBdt: number;
+  discountRate?: number;
+  intlShippingFee?: number;
+  customsDuty?: number;
+  localDeliveryFee?: number;
+};
+
+function parseBdtPricing(
+  data: BdtPricingInput
+): { ok: true; value: BdtPricingInput } | { ok: false; error: string } {
+  const msrp = toDecimalNumber(data.msrpKrwToBdt);
+  const current = toDecimalNumber(data.currentPriceBdt);
+  if (msrp == null || msrp <= 0) {
+    return { ok: false, error: 'MSRP 병행 타카(৳)를 입력해 주세요.' };
+  }
+  if (current == null || current <= 0) {
+    return { ok: false, error: '물품가격 (타카)를 입력해 주세요.' };
+  }
+  if (current > msrp) {
+    return { ok: false, error: '물품가격은 MSRP(타카) 이하여야 합니다.' };
+  }
+
+  const discountRate = toDecimalNumber(data.discountRate);
+  const intl = toDecimalNumber(data.intlShippingFee) ?? 0;
+  const customs = toDecimalNumber(data.customsDuty) ?? 0;
+  const local = toDecimalNumber(data.localDeliveryFee) ?? 0;
+
+  if (intl < 0 || customs < 0 || local < 0) {
+    return { ok: false, error: '배송·관세·현지 배송비는 0 이상이어야 합니다.' };
+  }
+
+  return {
+    ok: true,
+    value: {
+      msrpKrwToBdt: msrp,
+      currentPriceBdt: current,
+      discountRate: discountRate != null && discountRate >= 0 ? discountRate : undefined,
+      intlShippingFee: intl,
+      customsDuty: customs,
+      localDeliveryFee: local,
+    },
+  };
+}
+
 export async function createProduct(data: {
   productName: string;
   brandId: string;
@@ -522,7 +659,15 @@ export async function createProduct(data: {
   capacity?: string;
   weightGrams?: number;
   description?: string;
+  imageUrls?: string;
   isNewProduct?: boolean;
+  isBestSellingInKorea?: boolean;
+  msrpKrwToBdt: number;
+  currentPriceBdt: number;
+  discountRate?: number;
+  intlShippingFee?: number;
+  customsDuty?: number;
+  localDeliveryFee?: number;
 }): Promise<ProductMutationResult> {
   try {
     if (!data.productName.trim()) {
@@ -536,15 +681,20 @@ export async function createProduct(data: {
       return { success: false, error: '무게(g)를 1g 이상의 숫자로 입력해 주세요.' };
     }
 
+    const bdt = parseBdtPricing(data);
+    if (!bdt.ok) return { success: false, error: bdt.error };
+
     const category = await prisma.category.findUnique({
       where: { id: data.categoryId },
     });
     if (!category || category.name === NEW_PRODUCTS_CATEGORY_NAME) {
       return {
         success: false,
-        error: '유효한 카테고리(SKINCARE, SUNCARE 등)를 선택해 주세요.',
+        error: '유효한 카테고리(BASIC, SUNCARE, MASK, CLEANSER 등)를 선택해 주세요.',
       };
     }
+
+    const productImages = parseImageUrlList(data.imageUrls ?? '');
 
     const created = await prisma.product.create({
       data: {
@@ -558,7 +708,14 @@ export async function createProduct(data: {
         weightGrams,
         description: data.description?.trim() || null,
         isNewProduct: Boolean(data.isNewProduct),
-        images: [],
+        isBestSellingInKorea: Boolean(data.isBestSellingInKorea),
+        msrpKrwToBdt: bdt.value.msrpKrwToBdt,
+        currentPriceBdt: bdt.value.currentPriceBdt,
+        discountRate: bdt.value.discountRate ?? null,
+        intlShippingFee: bdt.value.intlShippingFee ?? 0,
+        customsDuty: bdt.value.customsDuty ?? 0,
+        localDeliveryFee: bdt.value.localDeliveryFee ?? 0,
+        images: productImages,
       },
     });
     return { success: true, id: created.id };
@@ -579,7 +736,15 @@ export async function updateProduct(data: {
   capacity?: string;
   weightGrams?: number;
   description?: string;
+  imageUrls?: string;
   isNewProduct?: boolean;
+  isBestSellingInKorea?: boolean;
+  msrpKrwToBdt: number;
+  currentPriceBdt: number;
+  discountRate?: number;
+  intlShippingFee?: number;
+  customsDuty?: number;
+  localDeliveryFee?: number;
 }): Promise<ProductMutationResult> {
   try {
     if (!data.productName.trim()) {
@@ -593,15 +758,20 @@ export async function updateProduct(data: {
       return { success: false, error: '무게(g)를 1g 이상의 숫자로 입력해 주세요.' };
     }
 
+    const bdt = parseBdtPricing(data);
+    if (!bdt.ok) return { success: false, error: bdt.error };
+
     const category = await prisma.category.findUnique({
       where: { id: data.categoryId },
     });
     if (!category || category.name === NEW_PRODUCTS_CATEGORY_NAME) {
       return {
         success: false,
-        error: '유효한 카테고리(SKINCARE, SUNCARE 등)를 선택해 주세요.',
+        error: '유효한 카테고리(BASIC, SUNCARE, MASK, CLEANSER 등)를 선택해 주세요.',
       };
     }
+
+    const productImages = parseImageUrlList(data.imageUrls ?? '');
 
     await prisma.product.update({
       where: { id: data.id },
@@ -616,6 +786,14 @@ export async function updateProduct(data: {
         weightGrams,
         description: data.description?.trim() || null,
         isNewProduct: Boolean(data.isNewProduct),
+        isBestSellingInKorea: Boolean(data.isBestSellingInKorea),
+        msrpKrwToBdt: bdt.value.msrpKrwToBdt,
+        currentPriceBdt: bdt.value.currentPriceBdt,
+        discountRate: bdt.value.discountRate ?? null,
+        intlShippingFee: bdt.value.intlShippingFee ?? 0,
+        customsDuty: bdt.value.customsDuty ?? 0,
+        localDeliveryFee: bdt.value.localDeliveryFee ?? 0,
+        images: productImages,
       },
     });
     return { success: true, id: data.id };

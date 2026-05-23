@@ -6,13 +6,14 @@ import {
   CatalogProductGrid,
   type CatalogGridProduct,
 } from "@/components/catalog-product-grid";
-import { NEW_PRODUCTS_NAV_KEY } from "@/lib/catalog-constants";
+import { BEST_SELLING_NAV_KEY, NEW_PRODUCTS_NAV_KEY } from "@/lib/catalog-constants";
 
 type CatalogCategory = { id: string; name: string };
 
 type CatalogCategorySectionsProps = {
   categories: CatalogCategory[];
   newProducts: CatalogGridProduct[];
+  bestSellingProducts: CatalogGridProduct[];
   productsByCategory: Record<string, CatalogGridProduct[]>;
   productCountByCategory: Record<string, number>;
   onViewDetail: (productId: string) => void;
@@ -26,6 +27,7 @@ type CatalogCategorySectionsProps = {
 export function CatalogCategorySections({
   categories,
   newProducts,
+  bestSellingProducts,
   productsByCategory,
   productCountByCategory,
   onViewDetail,
@@ -44,6 +46,22 @@ export function CatalogCategorySections({
         />
         <CatalogProductGrid
           products={newProducts}
+          onViewDetail={onViewDetail}
+          onB2bInquiry={onB2bInquiry}
+        />
+      </section>
+
+      <section
+        id="catalog-section-best"
+        className="catalog-category-block"
+        aria-label="Best selling in Korea"
+      >
+        <CatalogCategoryHeroBanner
+          categoryKey={BEST_SELLING_NAV_KEY}
+          productCount={bestSellingProducts.length}
+        />
+        <CatalogProductGrid
+          products={bestSellingProducts}
           onViewDetail={onViewDetail}
           onB2bInquiry={onB2bInquiry}
         />

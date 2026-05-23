@@ -21,13 +21,13 @@ const AUTHENTICITY_BOXES = [
 ] as const;
 
 const PROCESS_STEPS = [
-  "Online Order",
-  "Approval by Seoul Headquarters",
-  "Deposit into Bangladesh account",
-  "Export Shipment/Tracking",
-  "Arrival in Dhaka",
-  "Import Declaration",
-  "Delivery",
+  "Online order & payment to Bangladesh partner",
+  "Deposit confirmation to Seoul",
+  "Product purchase & export declaration (Korea)",
+  "International shipping",
+  "Import declaration (Bangladesh)",
+  "Local delivery by Bangladesh partner",
+  "Delivery to consumer",
 ] as const;
 
 const CARDS = [

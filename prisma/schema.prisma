@@ -155,12 +155,24 @@ model Product {
   discountPrice  Decimal? @db.Decimal(10, 2) @map("discount_price")
   wholesalePrice Decimal? @db.Decimal(10, 2) @map("wholesale_price")
 
+  /// 한국 MSRP와 병행 표기할 타카(TK) 권장가
+  msrpKrwToBdt     Decimal? @db.Decimal(12, 2) @map("msrp_krw_to_bdt")
+  /// 물품가격 (타카 TK only)
+  currentPriceBdt  Decimal? @db.Decimal(12, 2) @map("current_price_bdt")
+  /// 할인율 (%) — 미입력 시 MSRP/판매가로 자동 계산 가능
+  discountRate     Decimal? @db.Decimal(5, 2) @map("discount_rate")
+  intlShippingFee  Decimal? @db.Decimal(12, 2) @map("intl_shipping_fee")
+  customsDuty      Decimal? @db.Decimal(12, 2) @map("customs_duty")
+  localDeliveryFee Decimal? @db.Decimal(12, 2) @map("local_delivery_fee")
+
   images         String[]
   description    String?  @db.Text
   rating         Decimal? @default(0.0) @db.Decimal(2, 1)
   stock          Int      @default(0)
   /// 소비자 화면 NEW PRODUCTS 탭 노출 (실제 카테고리는 categoryId 유지)
   isNewProduct   Boolean  @default(false) @map("is_new_product")
+  /// 한국 베스트셀러 큐레이션 탭 노출 (정규 카테고리에도 동시 노출)
+  isBestSellingInKorea Boolean @default(false) @map("is_best_selling_in_korea")
 
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")

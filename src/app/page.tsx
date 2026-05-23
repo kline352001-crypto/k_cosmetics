@@ -1,11 +1,7 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
-import {
-  getAllProducts,
-  getCategories,
-  submitB2BQuoteRequest,
-} from "./actions";
+import React, { useMemo, useState, useEffect, useRef, useCallback } from "react";
+import { getAllProducts, getCategories } from "./actions";
 import { AdminHub } from "@/components/admin-hub";
 import { HeroShowcaseTrio } from "@/components/hero-showcase-trio";
 import { PurchasingGuidelinesSection } from "@/components/purchasing-guidelines-section";
@@ -14,15 +10,16 @@ import { MemberSignupModal } from "@/components/member-signup-modal";
 import { SovereignPanel } from "@/components/sovereign-panel";
 import { PortalCatalogBanner } from "@/components/portal-catalog-banner";
 import { PortalStickyActionRail } from "@/components/portal-sticky-action-rail";
+import { useRouter } from "next/navigation";
+import { B2BQuoteModal } from "@/components/b2b-quote-modal";
 import { CatalogCategorySections } from "@/components/catalog-category-sections";
-import { CatalogProductDetailModal } from "@/components/catalog-product-detail-modal";
-import type { CatalogProductDetail } from "@/lib/catalog-product-types";
 
 interface CatalogProduct {
   id: string;
   productName: string;
   price: number | string;
   isNewProduct?: boolean;
+  isBestSellingInKorea?: boolean;
   Brand?: { name: string };
   Category?: { name: string };
 }
@@ -32,9 +29,6 @@ interface B2BModalProduct {
   productName: string;
   brandName?: string;
 }
-
-const B2B_SUCCESS_MESSAGE =
-  "문의가 성공적으로 접수되었습니다. K-Beauty Premium 무역 담당자가 수량에 맞는 최적의 맞춤형 공급 단가 안내서를 신속하게 발송해 드리겠습니다.";
 
 type ActiveSection = "catalog" | "verify" | "sovereign" | "admin";
 type VerifyStatus = "idle" | "scanning" | "verified" | "invalid";
@@ -46,9 +40,11 @@ const INK = "#1A1A1A";
 const MUTED = "#888";
 
 import {
+  BEST_SELLING_NAV_KEY,
   NEW_PRODUCTS_LABEL,
   NEW_PRODUCTS_NAV_KEY,
 } from "@/lib/catalog-constants";
+import { productMatchesCategory } from "@/lib/category-canonical";
 
 function B2BInquiryIcon({ size = 14 }: { size?: number }) {
   return (
@@ -71,301 +67,6 @@ function B2BInquiryIcon({ size = 14 }: { size?: number }) {
 }
 
 type AuthModalKind = "signin" | "login";
-
-function B2BQuoteModal({
-  product,
-  onClose,
-}: {
-  product: B2BModalProduct;
-  onClose: () => void;
-}) {
-  const [quantity, setQuantity] = useState("");
-  const [contact, setContact] = useState("");
-  const [requirements, setRequirements] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [success, setSuccess] = useState(false);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !submitting) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, submitting]);
-
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => onClose(), 2800);
-    return () => clearTimeout(t);
-  }, [success, onClose]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setFormError("");
-
-    const qty = Number(String(quantity).replace(/,/g, "").trim());
-    if (!String(quantity).trim() || Number.isNaN(qty) || qty <= 0) {
-      setFormError("희망 구매 수량을 숫자로 입력해 주세요.");
-      return;
-    }
-    if (!contact.trim()) {
-      setFormError("바이어 연락처를 입력해 주세요.");
-      return;
-    }
-
-    setSubmitting(true);
-    const result = await submitB2BQuoteRequest({
-      productId: product.id,
-      productName: product.productName,
-      brandName: product.brandName,
-      quantity: qty,
-      contact: contact.trim(),
-      requirements: requirements.trim(),
-    });
-    setSubmitting(false);
-
-    if (result.success) {
-      setSuccess(true);
-    } else {
-      setFormError(result.error);
-    }
-  }
-
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    fontSize: "11px",
-    letterSpacing: "0.15em",
-    color: MUTED,
-    marginBottom: "8px",
-    fontWeight: 700,
-  };
-
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    padding: "12px 14px",
-    border: `1px solid rgba(212,175,55,0.35)`,
-    background: ROSE,
-    fontSize: "14px",
-    outline: "none",
-    boxSizing: "border-box",
-    fontFamily: "'DM Sans', sans-serif",
-  };
-
-  return (
-    <div
-      role="presentation"
-      onClick={() => !submitting && !success && onClose()}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 200,
-        background: "rgba(26,26,26,0.45)",
-        backdropFilter: "blur(6px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "24px",
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="b2b-modal-title"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: "100%",
-          maxWidth: "520px",
-          background: "linear-gradient(180deg, #fff 0%, #fffdfb 100%)",
-          border: `1px solid rgba(212,175,55,0.45)`,
-          boxShadow:
-            "0 40px 100px rgba(26,26,26,0.1), 0 0 0 1px rgba(255,255,255,0.8) inset",
-          padding: "0",
-          position: "relative",
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            background: `linear-gradient(135deg, rgba(212,175,55,0.14) 0%, rgba(253,242,242,0.6) 100%)`,
-            borderBottom: `1px solid rgba(212,175,55,0.25)`,
-            padding: "28px 32px 24px",
-            textAlign: "center",
-          }}
-        >
-          <p
-            style={{
-              fontFamily: "Georgia, 'Times New Roman', serif",
-              fontSize: "22px",
-              fontWeight: 700,
-              letterSpacing: "0.04em",
-              color: GOLD,
-              marginBottom: "12px",
-              lineHeight: 1.35,
-            }}
-          >
-            Your Scale Matters to Us
-          </p>
-          <p
-            style={{
-              fontSize: "13px",
-              lineHeight: 1.75,
-              color: INK,
-              maxWidth: "420px",
-              margin: "0 auto",
-              fontFamily: "Georgia, 'Times New Roman', serif",
-            }}
-          >
-            Whether you need 1 unit or 10,000, please share your desired quantity
-            without hesitation. Our headquarters in Korea will thoughtfully prepare
-            the optimal unit-price guide for your business success.
-          </p>
-        </div>
-
-        <div style={{ padding: "28px 32px 36px", position: "relative" }}>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={submitting}
-          aria-label="Close"
-          style={{
-            position: "absolute",
-            top: "16px",
-            right: "16px",
-            background: "none",
-            border: "none",
-            fontSize: "22px",
-            color: MUTED,
-            cursor: submitting ? "not-allowed" : "pointer",
-            lineHeight: 1,
-          }}
-        >
-          ×
-        </button>
-
-        {success ? (
-          <div style={{ textAlign: "center", padding: "24px 8px" }}>
-            <div
-              style={{
-                width: "56px",
-                height: "56px",
-                margin: "0 auto 20px",
-                borderRadius: "50%",
-                border: `2px solid ${GOLD}`,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: GOLD,
-                fontSize: "24px",
-              }}
-            >
-              ✓
-            </div>
-            <p
-              style={{
-                fontFamily: "'Playfair Display', serif",
-                fontSize: "18px",
-                lineHeight: 1.6,
-                color: INK,
-              }}
-            >
-              {B2B_SUCCESS_MESSAGE}
-            </p>
-          </div>
-        ) : (
-          <>
-            <p
-              style={{
-                fontSize: "11px",
-                letterSpacing: "0.25em",
-                color: GOLD,
-                fontWeight: 700,
-                marginBottom: "8px",
-              }}
-            >
-              B2B WHOLESALE INQUIRY
-            </p>
-            <h3
-              id="b2b-modal-title"
-              style={{
-                fontFamily: "'Playfair Display', serif",
-                fontSize: "22px",
-                fontWeight: 400,
-                marginBottom: "6px",
-              }}
-            >
-              {product.productName}
-            </h3>
-            {product.brandName && (
-              <p style={{ fontSize: "12px", color: MUTED, marginBottom: "24px" }}>
-                {product.brandName}
-              </p>
-            )}
-
-            <form onSubmit={handleSubmit}>
-              <div style={{ marginBottom: "18px" }}>
-                <label style={labelStyle}>희망 구매 수량 (개)</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  placeholder="예: 1, 500, 10000"
-                  style={inputStyle}
-                  disabled={submitting}
-                />
-              </div>
-              <div style={{ marginBottom: "18px" }}>
-                <label style={labelStyle}>바이어 연락처 (WhatsApp / Phone)</label>
-                <input
-                  type="text"
-                  value={contact}
-                  onChange={(e) => setContact(e.target.value)}
-                  placeholder="+880 1XXX-XXXXXX"
-                  style={inputStyle}
-                  disabled={submitting}
-                />
-              </div>
-              <div style={{ marginBottom: "22px" }}>
-                <label style={labelStyle}>추가 요구사항</label>
-                <textarea
-                  value={requirements}
-                  onChange={(e) => setRequirements(e.target.value)}
-                  rows={4}
-                  placeholder="포장 단위, 납기, 인증 서류 등 자유롭게 기재해 주세요."
-                  style={{ ...inputStyle, resize: "vertical", minHeight: "96px" }}
-                  disabled={submitting}
-                />
-              </div>
-              {formError && (
-                <p
-                  style={{
-                    fontSize: "13px",
-                    color: "#a33",
-                    marginBottom: "16px",
-                    padding: "10px",
-                    background: "rgba(200,68,68,0.06)",
-                    borderLeft: `3px solid #c44`,
-                  }}
-                >
-                  {formError}
-                </p>
-              )}
-              <button
-                type="submit"
-                disabled={submitting}
-                className="b2b-submit-btn"
-              >
-                {submitting ? "SUBMITTING..." : "SUBMIT INQUIRY · 문의 제출"}
-              </button>
-            </form>
-          </>
-        )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const HERO_STORY =
   "We select high-quality Korean cosmetics and supply only genuine products at honest prices.";
@@ -662,20 +363,25 @@ export default function CatalogPortal() {
   const [b2bModalProduct, setB2bModalProduct] =
     useState<B2BModalProduct | null>(null);
   const [authModal, setAuthModal] = useState<AuthModalKind | null>(null);
-  const [detailProductId, setDetailProductId] = useState<string | null>(null);
+  const router = useRouter();
+  const prevSectionRef = useRef<ActiveSection>("catalog");
+
+  const loadCatalogData = useCallback(async () => {
+    const [allProducts, allCats] = await Promise.all([
+      getAllProducts(),
+      getCategories(),
+    ]);
+    setProducts(Array.isArray(allProducts) ? allProducts : []);
+    setCategories(Array.isArray(allCats) ? allCats : []);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadData() {
       try {
-        const [allProducts, allCats] = await Promise.all([
-          getAllProducts(),
-          getCategories(),
-        ]);
         if (cancelled) return;
-        setProducts(Array.isArray(allProducts) ? allProducts : []);
-        setCategories(Array.isArray(allCats) ? allCats : []);
+        await loadCatalogData();
       } catch (error) {
         console.error("Failed to load catalog data:", error);
         if (!cancelled) {
@@ -700,7 +406,17 @@ export default function CatalogPortal() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [loadCatalogData]);
+
+  useEffect(() => {
+    const prev = prevSectionRef.current;
+    prevSectionRef.current = activeSection;
+    if (prev === "admin" && activeSection === "catalog" && !loading) {
+      loadCatalogData().catch((err) =>
+        console.error("Failed to refresh catalog after admin:", err)
+      );
+    }
+  }, [activeSection, loading, loadCatalogData]);
 
   const safeCategories = Array.isArray(categories) ? categories : [];
   const safeProducts = Array.isArray(products) ? products : [];
@@ -712,10 +428,17 @@ export default function CatalogPortal() {
     [safeProducts]
   );
 
+  const bestSellingProducts = useMemo(
+    () => safeProducts.filter((p) => Boolean(p.isBestSellingInKorea)),
+    [safeProducts]
+  );
+
   const productsByCategory = useMemo(() => {
     const map: Record<string, CatalogProduct[]> = {};
     for (const cat of catalogNavCategories) {
-      map[cat.name] = safeProducts.filter((p) => p.Category?.name === cat.name);
+      map[cat.name] = safeProducts.filter((p) =>
+        productMatchesCategory(p.Category?.name, cat.name)
+      );
     }
     return map;
   }, [safeProducts, catalogNavCategories]);
@@ -732,10 +455,12 @@ export default function CatalogPortal() {
     const sectionId =
       category === NEW_PRODUCTS_NAV_KEY
         ? "catalog-section-new"
-        : (() => {
-            const cat = catalogNavCategories.find((c) => c.name === category);
-            return cat ? `catalog-section-${cat.id}` : null;
-          })();
+        : category === BEST_SELLING_NAV_KEY
+          ? "catalog-section-best"
+          : (() => {
+              const cat = catalogNavCategories.find((c) => c.name === category);
+              return cat ? `catalog-section-${cat.id}` : null;
+            })();
     if (!sectionId) return;
     window.setTimeout(() => {
       document.getElementById(sectionId)?.scrollIntoView({
@@ -759,21 +484,11 @@ export default function CatalogPortal() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const detailProduct = useMemo((): CatalogProductDetail | null => {
-    if (!detailProductId) return null;
-    const p = safeProducts.find((item) => item.id === detailProductId);
-    if (!p) return null;
-    return p as CatalogProductDetail;
-  }, [detailProductId, safeProducts]);
-
   function openProductDetail(productId: string) {
-    setDetailProductId(productId);
-    setB2bModalProduct(null);
-    setAuthModal(null);
+    router.push(`/product/${productId}`);
   }
 
   function openB2bInquiry(product: B2BModalProduct) {
-    setDetailProductId(null);
     setB2bModalProduct(product);
   }
 
@@ -878,6 +593,7 @@ export default function CatalogPortal() {
             <CatalogCategorySections
               categories={catalogNavCategories}
               newProducts={newProducts}
+              bestSellingProducts={bestSellingProducts}
               productsByCategory={productsByCategory}
               productCountByCategory={productCountByCategory}
               onViewDetail={openProductDetail}
@@ -897,12 +613,6 @@ export default function CatalogPortal() {
         {activeSection === "sovereign" && <SovereignPanel />}
         {activeSection === "admin" && <AdminHub />}
       </main>
-
-      <CatalogProductDetailModal
-        product={detailProduct}
-        onClose={() => setDetailProductId(null)}
-        onB2bInquiry={openB2bInquiry}
-      />
 
       {b2bModalProduct && (
         <B2BQuoteModal

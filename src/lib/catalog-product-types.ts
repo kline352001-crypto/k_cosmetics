@@ -1,4 +1,6 @@
-export type CatalogProductDetail = {
+import type { ProductPricingFields } from "@/lib/product-pricing";
+
+export type CatalogProductDetail = ProductPricingFields & {
   id: string;
   productName: string;
   price: number;
@@ -12,6 +14,7 @@ export type CatalogProductDetail = {
   stock?: number;
   rating?: number;
   isNewProduct?: boolean;
+  isBestSellingInKorea?: boolean;
   Brand?: { name: string };
   Category?: { name: string };
 };

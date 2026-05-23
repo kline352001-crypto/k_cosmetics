@@ -40,11 +40,19 @@ export interface AdminProductRecord {
   capacity: string | null;
   weightGrams: number | null;
   description: string | null;
+  images?: string[];
   brandId: string;
   categoryId: string;
   brandName?: string;
   categoryName?: string;
   isNewProduct?: boolean;
+  isBestSellingInKorea?: boolean;
+  msrpKrwToBdt: number | null;
+  currentPriceBdt: number | null;
+  discountRate: number | null;
+  intlShippingFee: number | null;
+  customsDuty: number | null;
+  localDeliveryFee: number | null;
 }
 
 export const SHIPPING_STEPS = ["Ordered", "Preparing", "In Transit", "Delivered"] as const;

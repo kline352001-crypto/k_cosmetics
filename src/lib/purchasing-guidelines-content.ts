@@ -26,8 +26,11 @@ export type PurchasingGuidelineBlock = {
 /** ── Block 1 ── */
 export const PURCHASING_GUIDELINE_BLOCK_1: PurchasingGuidelineBlock = {
   blockNumber: 1,
-  title: "How is the unit price for bulk purchases determined?",
-  paragraphs: ["Click the title to view tiered pricing, MOQ, and MOA requirements."],
+  title: "How do I pay with Taka through our local partner bank?",
+  paragraphs: [
+    "You can conveniently make purchases via Takka and pay for all items through the local partner's bank account.",
+    "This site is jointly produced and operated by a Bangladeshi partner and Korea's K-BD-NEXUS, and the relationship is governed by contractual terms in accordance with local laws.",
+  ],
   bullets: [],
   detailView: "tiered-pricing",
 };
@@ -36,7 +39,9 @@ export const PURCHASING_GUIDELINE_BLOCK_1: PurchasingGuidelineBlock = {
 export const PURCHASING_GUIDELINE_BLOCK_2: PurchasingGuidelineBlock = {
   blockNumber: 2,
   title: "How is the genuine product authenticated?",
-  paragraphs: ["Click the title to view the SOVEREIGN 3-Step Verification System."],
+  paragraphs: [
+    "Every shipment is backed by our SOVEREIGN 3-Step Verification System so your buyers receive authentic K-Beauty only.",
+  ],
   bullets: [],
   detailView: "sovereign-verified",
 };
@@ -45,7 +50,9 @@ export const PURCHASING_GUIDELINE_BLOCK_2: PurchasingGuidelineBlock = {
 export const PURCHASING_GUIDELINE_BLOCK_3: PurchasingGuidelineBlock = {
   blockNumber: 3,
   title: "How do I read shelf life and expiration dates on Korean cosmetics?",
-  paragraphs: ["Click the title to view the Shelf Life & Expiration Date Guide."],
+  paragraphs: [
+    "Korean cosmetics use manufacture and expiration dates that differ from many markets — learn how to read them before you stock.",
+  ],
   bullets: [],
   detailView: "shelf-life",
 };
@@ -55,7 +62,7 @@ export const PURCHASING_GUIDELINE_BLOCK_4: PurchasingGuidelineBlock = {
   blockNumber: 4,
   title: "What are the shipping and logistics options to Bangladesh?",
   paragraphs: [
-    "Click the title to view the Bangladesh Logistics & Shipping Guide.",
+    "We offer air and sea options to Bangladesh with transparent landed-cost planning for wholesale partners.",
   ],
   bullets: [],
   detailView: "bangladesh-logistics",

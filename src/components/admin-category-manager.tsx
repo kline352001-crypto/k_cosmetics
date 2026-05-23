@@ -149,8 +149,10 @@ export function AdminCategoryManager() {
         카테고리 · 브랜드 등록
       </h3>
       <p style={{ fontSize: "12px", color: MUTED, marginBottom: "12px", lineHeight: 1.6 }}>
-        SKINCARE, SUNCARE, BASIC 기초 등 한·영 혼용 이름을 등록할 수 있습니다.{" "}
-        <strong style={{ color: GOLD }}>{NEW_PRODUCTS_LABEL}</strong>는 카테고리가 아닙니다.
+        정규 카테고리: <strong>BASIC</strong>, <strong>SUNCARE</strong>, <strong>MASK</strong>,{" "}
+        <strong>CLEANSER</strong> 등.{" "}
+        <strong style={{ color: GOLD }}>{NEW_PRODUCTS_LABEL}</strong>·BEST SELLING은 상품 등록
+        폼 체크박스로만 노출합니다.
       </p>
       <p
         style={{

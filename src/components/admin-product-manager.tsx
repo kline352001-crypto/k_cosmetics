@@ -10,10 +10,12 @@ import {
   updateProduct,
 } from "@/app/actions";
 import type { AdminProductRecord } from "@/lib/b2b-types";
+import { computeTotalLandedPrice, formatKrw, formatTaka } from "@/lib/product-pricing";
 
 const GOLD = "#D4AF37";
 const ROSE = "#FDF2F2";
 const MUTED = "#888";
+const INK = "#1A1A1A";
 
 const labelStyle: React.CSSProperties = {
   display: "block",
@@ -47,7 +49,15 @@ const emptyForm = {
   capacity: "",
   weightGrams: "",
   description: "",
+  imageUrls: "",
   isNewProduct: false,
+  isBestSellingInKorea: false,
+  msrpKrwToBdt: "",
+  currentPriceBdt: "",
+  discountRate: "",
+  intlShippingFee: "0",
+  customsDuty: "0",
+  localDeliveryFee: "0",
 };
 
 export function AdminProductManager() {
@@ -106,7 +116,17 @@ export function AdminProductManager() {
       capacity: p.capacity ?? "",
       weightGrams: p.weightGrams != null ? String(p.weightGrams) : "",
       description: p.description ?? "",
+      imageUrls: (p.images ?? []).join("\n"),
       isNewProduct: Boolean(p.isNewProduct),
+      isBestSellingInKorea: Boolean(p.isBestSellingInKorea),
+      msrpKrwToBdt: p.msrpKrwToBdt != null ? String(p.msrpKrwToBdt) : "",
+      currentPriceBdt: p.currentPriceBdt != null ? String(p.currentPriceBdt) : "",
+      discountRate: p.discountRate != null ? String(p.discountRate) : "",
+      intlShippingFee:
+        p.intlShippingFee != null ? String(p.intlShippingFee) : "0",
+      customsDuty: p.customsDuty != null ? String(p.customsDuty) : "0",
+      localDeliveryFee:
+        p.localDeliveryFee != null ? String(p.localDeliveryFee) : "0",
     });
     setError("");
     setMessage("");
@@ -136,6 +156,29 @@ export function AdminProductManager() {
       return;
     }
 
+    const msrpKrwToBdt = Number(String(form.msrpKrwToBdt).replace(/,/g, "").trim());
+    const currentPriceBdt = Number(String(form.currentPriceBdt).replace(/,/g, "").trim());
+    const discountRateRaw = String(form.discountRate).replace(/,/g, "").trim();
+    const discountRate = discountRateRaw ? Number(discountRateRaw) : undefined;
+    const intlShippingFee =
+      Number(String(form.intlShippingFee).replace(/,/g, "").trim()) || 0;
+    const customsDuty = Number(String(form.customsDuty).replace(/,/g, "").trim()) || 0;
+    const localDeliveryFee =
+      Number(String(form.localDeliveryFee).replace(/,/g, "").trim()) || 0;
+
+    if (Number.isNaN(msrpKrwToBdt) || msrpKrwToBdt <= 0) {
+      setError("한국 MSRP 병행 타카(৳)를 입력해 주세요.");
+      return;
+    }
+    if (Number.isNaN(currentPriceBdt) || currentPriceBdt <= 0) {
+      setError("물품가격 (타카)를 입력해 주세요.");
+      return;
+    }
+    if (currentPriceBdt > msrpKrwToBdt) {
+      setError("물품가격은 MSRP(타카) 이하여야 합니다.");
+      return;
+    }
+
     setSubmitting(true);
     const payload = {
       productName: form.productName,
@@ -147,7 +190,15 @@ export function AdminProductManager() {
       capacity: form.capacity,
       weightGrams,
       description: form.description,
+      imageUrls: form.imageUrls,
       isNewProduct: form.isNewProduct,
+      isBestSellingInKorea: form.isBestSellingInKorea,
+      msrpKrwToBdt,
+      currentPriceBdt,
+      discountRate,
+      intlShippingFee,
+      customsDuty,
+      localDeliveryFee,
     };
 
     const result = editingId
@@ -192,7 +243,7 @@ export function AdminProductManager() {
           Product Catalog Manager
         </h2>
         <p style={{ color: MUTED, fontSize: "14px", marginTop: "8px" }}>
-          소비자 가격(price) 기준으로 상품을 등록·수정·삭제합니다.
+          한국 원화(₩) + 방글라데시 타카(TK)만 사용합니다. USD는 표시하지 않습니다. (Supabase / Prisma)
         </p>
       </div>
 
@@ -258,10 +309,26 @@ export function AdminProductManager() {
                         NEW
                       </span>
                     )}
+                    {p.isBestSellingInKorea && (
+                      <span
+                        style={{
+                          marginLeft: "8px",
+                          fontSize: "9px",
+                          letterSpacing: "0.12em",
+                          color: "#1A1A1A",
+                          fontWeight: 700,
+                        }}
+                      >
+                        BEST
+                      </span>
+                    )}
                   </p>
                   <p style={{ fontSize: "11px", color: MUTED, marginTop: "4px" }}>
-                    {p.brandName} · {p.categoryName} · ₩{p.price.toLocaleString()} ·{" "}
-                    {p.weightGrams != null ? `${p.weightGrams}g` : "—"} · 재고 {p.stock}
+                    {p.brandName} · {p.categoryName} ·{" "}
+                    {p.currentPriceBdt != null
+                      ? `${formatTaka(p.currentPriceBdt)} TK`
+                      : formatKrw(p.price)}{" "}
+                    · {p.weightGrams != null ? `${p.weightGrams}g` : "—"} · 재고 {p.stock}
                   </p>
                   <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
                     <button
@@ -379,7 +446,7 @@ export function AdminProductManager() {
             }}
           >
             <div>
-              <label style={labelStyle}>소비자 가격 (₩) *</label>
+              <label style={labelStyle}>한국 소비자가 (₩) *</label>
               <input
                 type="text"
                 inputMode="decimal"
@@ -388,6 +455,9 @@ export function AdminProductManager() {
                 placeholder="28000"
                 style={inputStyle}
               />
+              <p style={{ fontSize: "10px", color: MUTED, marginTop: "4px" }}>
+                상세에 한국 MSRP로 병행 표기
+              </p>
             </div>
             <div>
               <label style={labelStyle}>재고</label>
@@ -428,6 +498,135 @@ export function AdminProductManager() {
             </div>
           </div>
 
+          <div
+            style={{
+              marginBottom: "16px",
+              padding: "16px",
+              background: "rgba(212,175,55,0.06)",
+              border: "1px solid rgba(212,175,55,0.25)",
+            }}
+          >
+            <p
+              style={{
+                fontSize: "11px",
+                letterSpacing: "0.14em",
+                color: GOLD,
+                fontWeight: 700,
+                marginBottom: "12px",
+              }}
+            >
+              BANGLADESH PRICING (TAKA / TK ONLY)
+            </p>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "12px",
+                marginBottom: "12px",
+              }}
+            >
+              <div>
+                <label style={labelStyle}>MSRP 병행 (৳ 타카) *</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={form.msrpKrwToBdt}
+                  onChange={(e) =>
+                    setForm({ ...form, msrpKrwToBdt: e.target.value })
+                  }
+                  placeholder="23000"
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>물품가격 (৳) *</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={form.currentPriceBdt}
+                  onChange={(e) =>
+                    setForm({ ...form, currentPriceBdt: e.target.value })
+                  }
+                  placeholder="21850"
+                  style={inputStyle}
+                />
+              </div>
+            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr 1fr",
+                gap: "12px",
+                marginBottom: "12px",
+              }}
+            >
+              <div>
+                <label style={labelStyle}>할인율 (%)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={form.discountRate}
+                  onChange={(e) =>
+                    setForm({ ...form, discountRate: e.target.value })
+                  }
+                  placeholder="auto"
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>국제 배송비 (৳)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={form.intlShippingFee}
+                  onChange={(e) =>
+                    setForm({ ...form, intlShippingFee: e.target.value })
+                  }
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>통관·관세 (৳)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={form.customsDuty}
+                  onChange={(e) =>
+                    setForm({ ...form, customsDuty: e.target.value })
+                  }
+                  style={inputStyle}
+                />
+              </div>
+            </div>
+            <div style={{ marginBottom: "8px" }}>
+              <label style={labelStyle}>방글라데시 현지 배송 (৳)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={form.localDeliveryFee}
+                onChange={(e) =>
+                  setForm({ ...form, localDeliveryFee: e.target.value })
+                }
+                style={inputStyle}
+              />
+            </div>
+            {form.currentPriceBdt && !Number.isNaN(Number(form.currentPriceBdt)) ? (
+              <p style={{ fontSize: "12px", color: MUTED, margin: 0 }}>
+                최종 합계 (미리보기):{" "}
+                <strong style={{ color: INK }}>
+                  {formatTaka(
+                    computeTotalLandedPrice({
+                      currentPriceBdt: Number(form.currentPriceBdt) || 0,
+                      intlShippingFee: Number(form.intlShippingFee) || 0,
+                      customsDuty: Number(form.customsDuty) || 0,
+                      localDeliveryFee: Number(form.localDeliveryFee) || 0,
+                    })
+                  )}
+                </strong>
+              </p>
+            ) : null}
+          </div>
+
           <div style={{ marginBottom: "12px" }}>
             <label style={labelStyle}>무게 (g) *</label>
             <input
@@ -464,13 +663,52 @@ export function AdminProductManager() {
             </span>
           </label>
 
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+              marginBottom: "16px",
+              cursor: "pointer",
+              fontSize: "13px",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={form.isBestSellingInKorea}
+              onChange={(e) =>
+                setForm({ ...form, isBestSellingInKorea: e.target.checked })
+              }
+              style={{ width: "16px", height: "16px", accentColor: GOLD }}
+            />
+            <span>
+              <strong>BEST SELLING IN KOREA</strong> 탭에 노출 (정규 카테고리에도 표시)
+            </span>
+          </label>
+
           <div style={{ marginBottom: "16px" }}>
-            <label style={labelStyle}>설명</label>
+            <label style={labelStyle}>상세 설명 (긴 페이지 · 줄바꿈)</label>
             <textarea
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              rows={3}
-              style={{ ...inputStyle, resize: "vertical" }}
+              rows={12}
+              placeholder={
+                "한 줄 = 한 문단. 아래로 길게 작성하면 상세페이지에서 스크롤하며 표시됩니다.\n\n이미지 URL만 한 줄에 넣으면 상세 영역에 큰 이미지로 표시됩니다.\n예: https://example.com/detail-01.jpg"
+              }
+              style={{ ...inputStyle, resize: "vertical", minHeight: "200px" }}
+            />
+          </div>
+
+          <div style={{ marginBottom: "16px" }}>
+            <label style={labelStyle}>상세·갤러리 이미지 URL (한 줄에 하나)</label>
+            <textarea
+              value={form.imageUrls}
+              onChange={(e) => setForm({ ...form, imageUrls: e.target.value })}
+              rows={5}
+              placeholder={
+                "https://...\nhttps://...\n상단 갤러리 + 아래로 이어지는 긴 상세 이미지"
+              }
+              style={{ ...inputStyle, resize: "vertical", fontFamily: "monospace", fontSize: "12px" }}
             />
           </div>
 

@@ -1,6 +1,9 @@
 "use client";
 
-import { NEW_PRODUCTS_NAV_KEY } from "@/lib/catalog-constants";
+import {
+  BEST_SELLING_NAV_KEY,
+  NEW_PRODUCTS_NAV_KEY,
+} from "@/lib/catalog-constants";
 
 function HomeNavIcon({ size = 18 }: { size?: number }) {
   return (
@@ -107,11 +110,24 @@ export function PortalCatalogBanner({
         <button
           type="button"
           className={`portal-catalog-banner__item${
-            homeActive && onCatalog ? " portal-catalog-banner__item--active" : ""
+            onCatalog && selectedCategory === NEW_PRODUCTS_NAV_KEY
+              ? " portal-catalog-banner__item--active"
+              : ""
           }`}
           onClick={() => onSelectCategory(NEW_PRODUCTS_NAV_KEY)}
         >
           NEW
+        </button>
+        <button
+          type="button"
+          className={`portal-catalog-banner__item${
+            onCatalog && selectedCategory === BEST_SELLING_NAV_KEY
+              ? " portal-catalog-banner__item--active"
+              : ""
+          }`}
+          onClick={() => onSelectCategory(BEST_SELLING_NAV_KEY)}
+        >
+          BEST
         </button>
         {categories.map((cat) => {
           const active = onCatalog && selectedCategory === cat.name;

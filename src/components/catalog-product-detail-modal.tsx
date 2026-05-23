@@ -1,10 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import type { CatalogProductDetail } from "@/lib/catalog-product-types";
-
-const GOLD = "#D4AF37";
+import {
+  buildProductPricingDisplay,
+  formatKrw,
+  formatTaka,
+} from "@/lib/product-pricing";
 
 type CatalogProductDetailModalProps = {
   product: CatalogProductDetail | null;
@@ -16,7 +19,7 @@ type CatalogProductDetailModalProps = {
   }) => void;
 };
 
-function B2BInquiryIcon({ size = 14 }: { size?: number }) {
+function B2BInquiryIcon({ size = 16 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -68,6 +71,11 @@ export function CatalogProductDetailModal({
   onClose,
   onB2bInquiry,
 }: CatalogProductDetailModalProps) {
+  const pricing = useMemo(
+    () => (product ? buildProductPricingDisplay(product) : null),
+    [product]
+  );
+
   useEffect(() => {
     if (!product) return;
     const onKey = (e: KeyboardEvent) => {
@@ -92,7 +100,38 @@ export function CatalogProductDetailModal({
     product.discountPrice != null &&
     product.discountPrice > 0 &&
     product.discountPrice < product.price;
-  const displayPrice = hasDiscount ? product.discountPrice! : product.price;
+  const legacyKrwPrice = hasDiscount ? product.discountPrice! : product.price;
+
+  const logisticsRows = pricing
+    ? [
+        {
+          label: "Product price",
+          labelKo: "물품가격",
+          value: formatTaka(pricing.currentPriceTaka),
+        },
+        {
+          label: "International Shipping",
+          labelKo: "국제 배송비",
+          value: formatTaka(pricing.intlShipping),
+        },
+        {
+          label: "Customs & Duties",
+          labelKo: "통관 및 관세",
+          value: formatTaka(pricing.customsDuty),
+        },
+        {
+          label: "Local Delivery (Bangladesh)",
+          labelKo: "방글라데시 현지 배송",
+          value: formatTaka(pricing.localDelivery),
+        },
+        {
+          label: "Total Landed Price",
+          labelKo: "최종 합계 (타카)",
+          value: formatTaka(pricing.totalLandedPrice),
+          highlight: true,
+        },
+      ]
+    : [];
 
   return (
     <div
@@ -134,21 +173,87 @@ export function CatalogProductDetailModal({
               {product.productName}
             </h2>
 
-            <div className="catalog-product-detail__price-row">
-              <span className="catalog-product-detail__price">
-                ₩{displayPrice.toLocaleString()}
-              </span>
-              {hasDiscount ? (
-                <span className="catalog-product-detail__price-was">
-                  ₩{product.price.toLocaleString()}
-                </span>
-              ) : null}
-            </div>
+            {pricing ? (
+              <>
+                <p className="catalog-product-detail__price-section-label">
+                  Korea reference MSRP · 한국 권장소비자가 (KRW + Taka)
+                </p>
+                <div className="catalog-product-detail__price-naver">
+                  {pricing.discountPercent > 0 ? (
+                    <span className="catalog-product-detail__discount-rate">
+                      {Math.round(pricing.discountPercent)}%
+                    </span>
+                  ) : null}
+                  <div className="catalog-product-detail__msrp-dual catalog-product-detail__msrp-strike">
+                    {pricing.msrpKrw > 0 ? (
+                      <span className="catalog-product-detail__msrp-krw">
+                        {formatKrw(pricing.msrpKrw)}
+                      </span>
+                    ) : null}
+                    <span className="catalog-product-detail__msrp-taka">
+                      {formatTaka(pricing.msrpTaka)} <span className="catalog-product-detail__tk">TK</span>
+                    </span>
+                  </div>
+                </div>
 
-            {product.rating != null && product.rating > 0 ? (
-              <p className="catalog-product-detail__rating">
-                Rating {Number(product.rating).toFixed(1)} / 5
-              </p>
+                <p className="catalog-product-detail__price-section-label catalog-product-detail__price-section-label--bd">
+                  Bangladesh pricing · 방글라데시 (Taka only)
+                </p>
+                <div className="catalog-product-detail__current-row">
+                  <span className="catalog-product-detail__current-price">
+                    {formatTaka(pricing.currentPriceTaka)}
+                  </span>
+                  <span className="catalog-product-detail__tk catalog-product-detail__tk--large">
+                    TK
+                  </span>
+                </div>
+                <p className="catalog-product-detail__bd-note">
+                  Export terms are handed to the forwarder in Korea. All amounts below are in
+                  Bangladesh Taka (TK) for local buyers — no USD retail checkout.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="catalog-product-detail__price-row">
+                  <span className="catalog-product-detail__price">
+                    {formatKrw(legacyKrwPrice)}
+                  </span>
+                  {hasDiscount ? (
+                    <span className="catalog-product-detail__price-was">
+                      {formatKrw(product.price)}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="catalog-product-detail__pricing-pending">
+                  방글라데시 타카(TK) 가격·물류가 아직 없습니다. 관리자 → 상품 관리에서{" "}
+                  <strong>한국 소비자가(₩)</strong>, <strong>병행 MSRP(৳)</strong>,{" "}
+                  <strong>물품가격·배송·관세(타카)</strong>를 저장해 주세요.
+                </p>
+              </>
+            )}
+
+            {pricing ? (
+              <div className="catalog-product-detail__logistics">
+                <h3 className="catalog-product-detail__logistics-title">
+                  Logistics Breakdown (Taka)
+                </h3>
+                <dl className="catalog-product-detail__logistics-grid">
+                  {logisticsRows.map((row) => (
+                    <div
+                      key={row.label}
+                      className={`catalog-product-detail__logistics-row${
+                        row.highlight ? " catalog-product-detail__logistics-row--total" : ""
+                      }`}
+                    >
+                      <dt>
+                        <span className="catalog-product-detail__logistics-en">{row.label}</span>
+                        <span className="catalog-product-detail__logistics-ko">{row.labelKo}</span>
+                      </dt>
+                      <dd>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
             ) : null}
 
             <dl className="catalog-product-detail__specs">
@@ -172,12 +277,6 @@ export function CatalogProductDetailModal({
               ) : null}
               <dt>Stock</dt>
               <dd>{product.stock != null ? product.stock.toLocaleString() : "—"}</dd>
-              {product.wholesalePrice != null && product.wholesalePrice > 0 ? (
-                <>
-                  <dt>Wholesale reference</dt>
-                  <dd>₩{product.wholesalePrice.toLocaleString()}</dd>
-                </>
-              ) : null}
             </dl>
 
             <div className="catalog-product-detail__description">
@@ -189,6 +288,10 @@ export function CatalogProductDetailModal({
             </div>
 
             <div className="catalog-product-detail__actions">
+              <p className="catalog-product-detail__b2b-lead">
+                Wholesale &amp; bulk orders — request a custom quote. No retail checkout on this
+                portal.
+              </p>
               <button
                 type="button"
                 className="catalog-product-detail__b2b-btn"
@@ -201,7 +304,7 @@ export function CatalogProductDetailModal({
                 }
               >
                 <B2BInquiryIcon />
-                대량구매 문의 (B2B)
+                대량구매 문의 (B2B) — Request for Quote
               </button>
             </div>
           </div>

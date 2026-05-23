@@ -1,5 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import {
+  buildProductPricingDisplay,
+  formatKrw,
+  formatTaka,
+} from "@/lib/product-pricing";
+
 const GOLD = "#D4AF37";
 const INK = "#1A1A1A";
 
@@ -7,6 +14,12 @@ export type CatalogGridProduct = {
   id: string;
   productName: string;
   price: number | string;
+  msrpKrwToBdt?: number | null;
+  currentPriceBdt?: number | null;
+  discountRate?: number | null;
+  intlShippingFee?: number | null;
+  customsDuty?: number | null;
+  localDeliveryFee?: number | null;
   Brand?: { name: string };
 };
 
@@ -51,7 +64,9 @@ export function CatalogProductGrid({
 
   return (
     <div className="catalog-category-block__grid">
-      {products.map((p) => (
+      {products.map((p) => {
+        const pricing = buildProductPricingDisplay(p);
+        return (
         <article
           key={p.id}
           className="catalog-product-card"
@@ -60,21 +75,30 @@ export function CatalogProductGrid({
             border: "1px solid #EAEAEA",
             padding: "20px",
             transition: "all 0.3s ease",
-            cursor: "pointer",
           }}
-          onClick={() => onViewDetail(p.id)}
         >
-          <div
+          <Link
+            href={`/product/${p.id}`}
+            onClick={() => onViewDetail(p.id)}
             style={{
+              display: "block",
               width: "100%",
               height: "350px",
               backgroundColor: "#f9f9f9",
+              marginBottom: "20px",
+              border: "1px solid #f0f0f0",
+              textDecoration: "none",
+              color: "inherit",
+            }}
+          >
+          <div
+            style={{
+              width: "100%",
+              height: "100%",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              marginBottom: "20px",
-              border: "1px solid #f0f0f0",
             }}
           >
             <span
@@ -100,9 +124,12 @@ export function CatalogProductGrid({
               {p.productName}
             </span>
           </div>
+          </Link>
           <div>
             <h3 style={{ fontSize: "16px", fontWeight: 500, marginBottom: "10px" }}>
-              {p.productName}
+              <Link href={`/product/${p.id}`} style={{ color: "inherit", textDecoration: "none" }}>
+                {p.productName}
+              </Link>
             </h3>
             <div
               style={{
@@ -113,9 +140,41 @@ export function CatalogProductGrid({
                 flexWrap: "wrap",
               }}
             >
-              <span style={{ fontSize: "18px", fontWeight: 700, color: INK }}>
-                ₩{Number(p.price).toLocaleString()}
-              </span>
+              {pricing ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  {pricing.discountPercent > 0 ? (
+                    <span style={{ fontSize: "12px", color: "#c45c26", fontWeight: 700 }}>
+                      {Math.round(pricing.discountPercent)}%
+                    </span>
+                  ) : null}
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "#888",
+                      textDecoration: "line-through",
+                      fontFamily: "Georgia, 'Playfair Display', serif",
+                    }}
+                  >
+                    {pricing.msrpKrw > 0 ? formatKrw(pricing.msrpKrw) : null}
+                    {pricing.msrpKrw > 0 ? " · " : null}
+                    {formatTaka(pricing.msrpTaka)} TK
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "18px",
+                      fontWeight: 700,
+                      color: INK,
+                      fontFamily: "Georgia, 'Playfair Display', serif",
+                    }}
+                  >
+                    {formatTaka(pricing.currentPriceTaka)} TK
+                  </span>
+                </div>
+              ) : (
+                <span style={{ fontSize: "18px", fontWeight: 700, color: INK }}>
+                  {formatKrw(Number(p.price))}
+                </span>
+              )}
               <div
                 style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}
                 onClick={(e) => e.stopPropagation()}
@@ -169,7 +228,8 @@ export function CatalogProductGrid({
             </div>
           </div>
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }
